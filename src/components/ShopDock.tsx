@@ -14,6 +14,7 @@ export interface ShopDockProps {
   prepState: PlayerPrepState;
   disabled: boolean;
   onBuySlot: (slotIndex: number) => void;
+  onInspectTemplate?: (templateId: string) => void;
   onReroll: () => void;
   onBuyXp: () => void;
   onToggleLock: () => void;
@@ -23,6 +24,7 @@ export const ShopDock: React.FC<ShopDockProps> = ({
   prepState,
   disabled,
   onBuySlot,
+  onInspectTemplate,
   onReroll,
   onBuyXp,
   onToggleLock,
@@ -116,18 +118,33 @@ export const ShopDock: React.FC<ShopDockProps> = ({
           const canAfford = !disabled && gold >= tpl.cost;
 
           return (
-            <button
+            <div
               key={slot.index}
-              type="button"
-              disabled={!canAfford}
-              onClick={() => onBuySlot(slot.index)}
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                if (canAfford) onBuySlot(slot.index);
+              }}
               className={`shop-card shop-card--cost-${tpl.cost} ${
                 !canAfford ? 'shop-card--disabled' : ''
               }`}
             >
               <div className="shop-card-top">
                 <span className="shop-card-name">{tpl.name}</span>
-                <span className="shop-card-cost">{tpl.cost} PO</span>
+                <div className="shop-card-right-meta">
+                  <span className="shop-card-cost">{tpl.cost} PO</span>
+                  <button
+                    type="button"
+                    className="shop-info-btn"
+                    title="Voir les stats"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onInspectTemplate?.(tpl.id);
+                    }}
+                  >
+                    i
+                  </button>
+                </div>
               </div>
 
               <div className="shop-card-media">
@@ -146,7 +163,7 @@ export const ShopDock: React.FC<ShopDockProps> = ({
               <div className="shop-card-synergies">
                 {tpl.synergies.join(' / ')}
               </div>
-            </button>
+            </div>
           );
         })}
       </div>

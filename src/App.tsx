@@ -1,8 +1,11 @@
-import React, { useCallback, useMemo, useState } from 'react';import './App.css';
+import React, { useCallback, useMemo, useState } from 'react';
+import './App.css';
 import { ArenaGrid } from './components/ArenaGrid';
 import { Bench } from './components/Bench';
 import { ShopDock } from './components/ShopDock';
 import { SynergyPanel } from './components/SynergyPanel';
+import { buildInspectedFromCombat, buildInspectedFromOwned, InspectedUnitData, UnitInspectorPanel
+} from './components/UnitInspectorPanel';
 import { UNITS } from './data/units';
 import { CombatSimulationResult, simulateCombat } from './engine/combat';
 import {
@@ -17,7 +20,7 @@ import {
   sellOwnedUnit,
 } from './engine/shop';
 import { evaluateBoardSynergies } from './engine/synergies';
-import { OwnedUnit, StarLevel, TeamSide } from './types/game';
+import { CombatUnit, OwnedUnit, StarLevel, TeamSide } from './types/game';
 
 function generateBotEnemyBoard(round: number): OwnedUnit[] {
   const unitCount = Math.min(7, 2 + Math.floor(round / 2));
@@ -52,6 +55,7 @@ export function App() {
   const [speedMultiplier, setSpeedMultiplier] = useState<1 | 2>(1);
   const [combatElapsedMs, setCombatElapsedMs] = useState<number>(0);
   const [selectedUnitUid, setSelectedUnitUid] = useState<string | null>(null);
+  const [manualInspect, setManualInspect] = useState<InspectedUnitData | null>(null);
   const [combatResult, setCombatResult] = useState<CombatSimulationResult | null>(
     null
   );
@@ -68,6 +72,35 @@ export function App() {
     () => prepState.units.filter((u) => u.boardPos !== null).length,
     [prepState.units]
   );
+
+  // Synchronise automatiquement l'inspecteur avec l'unite selectionnee en preparation
+  const inspectedUnit = useMemo<InspectedUnitData | null>(() => {
+    if (phase === 'prep' && selectedUnitUid) {
+      const found = prepState.units.find((u) => u.uid === selectedUnitUid);
+      if (found) return buildInspectedFromOwned(found);
+    }
+    return manualInspect;
+  }, [phase, selectedUnitUid, prepState.units, manualInspect]);
+
+  const handleSelectUnit = (uid: string | null) => {
+    setSelectedUnitUid(uid);
+    if (uid) {
+      setManualInspect(null);
+    }
+  };
+
+  const handleInspectShopTemplate = (templateId: string) => {
+    setSelectedUnitUid(null);
+    setManualInspect({
+      templateId,
+      stars: 1,
+      side: 'player',
+    });
+  };
+
+  const handleInspectCombatUnit = (unit: CombatUnit) => {
+    setManualInspect(buildInspectedFromCombat(unit));
+  };
 
   const handleBuySlot = (slotIndex: number) => {
     const res = buyShopUnit(prepState, slotIndex);
@@ -126,6 +159,7 @@ export function App() {
     const res = sellOwnedUnit(prepState, unitUid);
     if (res.success) {
       setPrepState(res.state);
+      setManualInspect(null);
       setStatusMessage('Unite vendue');
     }
   };
@@ -137,6 +171,7 @@ export function App() {
     }
 
     setSelectedUnitUid(null);
+    setManualInspect(null);
     setCombatElapsedMs(0);
     const enemyBoard = generateBotEnemyBoard(round);
     const simulation = simulateCombat(prepState.units, enemyBoard, true);
@@ -145,7 +180,7 @@ export function App() {
     setPhase('combat');
   };
 
- const handleCombatFinished = useCallback(
+  const handleCombatFinished = useCallback(
     (winner: TeamSide | 'draw') => {
       const won = winner === 'player';
       if (!won) {
@@ -156,6 +191,7 @@ export function App() {
       setPrepState((prev) => advanceToNextRound(prev, won));
       setRound((r) => r + 1);
       setCombatResult(null);
+      setManualInspect(null);
       setPhase('prep');
       setStatusMessage(
         won
@@ -173,6 +209,7 @@ export function App() {
     setPhase('prep');
     setCombatResult(null);
     setSelectedUnitUid(null);
+    setManualInspect(null);
     setStatusMessage('Nouvelle partie lancee');
   };
 
@@ -257,9 +294,10 @@ export function App() {
             speedMultiplier={speedMultiplier}
             playerUnits={prepState.units}
             selectedUnitUid={selectedUnitUid}
-            onSelectUnit={setSelectedUnitUid}
+            onSelectUnit={handleSelectUnit}
             onMoveToBoard={handleMoveToBoard}
             combatResult={combatResult}
+            onInspectCombatUnit={handleInspectCombatUnit}
             onCombatTick={setCombatElapsedMs}
             onCombatReplayFinished={handleCombatFinished}
           />
@@ -268,17 +306,26 @@ export function App() {
             units={prepState.units}
             selectedUnitUid={selectedUnitUid}
             disabled={phase === 'combat'}
-            onSelectUnit={setSelectedUnitUid}
+            onSelectUnit={handleSelectUnit}
             onMoveToBench={handleMoveToBench}
             onSellUnit={handleSellUnit}
           />
         </div>
+
+        <UnitInspectorPanel
+          inspected={inspectedUnit}
+          onClose={() => {
+            setSelectedUnitUid(null);
+            setManualInspect(null);
+          }}
+        />
       </main>
 
       <ShopDock
         prepState={prepState}
         disabled={phase === 'combat' || playerHp <= 0}
         onBuySlot={handleBuySlot}
+        onInspectTemplate={handleInspectShopTemplate}
         onReroll={handleReroll}
         onBuyXp={handleBuyXp}
         onToggleLock={handleToggleLock}

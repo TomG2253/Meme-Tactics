@@ -4,7 +4,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  max-width: 820px;
+  max-width: 780px;
   margin: 0 auto;
   user-select: none;
 }
@@ -47,7 +47,6 @@
   overflow: hidden;
 }
 
-/* Ligne de separation centrale entre camp ennemi et camp joueur */
 .arena-grid::after {
   content: '';
   position: absolute;
@@ -86,7 +85,6 @@
   background: rgba(56, 189, 248, 0.14);
 }
 
-/* Viseur tactique quand une unite est selectionnee */
 .arena-cell--droppable {
   background: rgba(14, 116, 144, 0.22);
 }
@@ -113,7 +111,7 @@
   box-shadow: 0 0 12px rgba(250, 204, 21, 0.35);
 }
 
-/* Unites sur le plateau */
+/* Unites */
 .arena-unit {
   position: absolute;
   top: 0;
@@ -121,9 +119,10 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 4px;
+  justify-content: space-between;
+  padding: 2px 3px 3px;
   box-sizing: border-box;
+  overflow: hidden;
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   z-index: 3;
   cursor: pointer;
@@ -132,12 +131,15 @@
 .arena-unit--selected .arena-unit-frame {
   outline: 2px solid #fde047;
   box-shadow: 0 0 18px rgba(250, 204, 21, 0.85);
-  transform: translateY(-3px) scale(1.04);
+  transform: scale(1.05);
 }
 
+/* Tremblement renforce lors de la reception de degats */
 .arena-unit--hit .arena-unit-frame {
-  filter: brightness(2.2) saturate(1.8);
-  animation: unitShake 0.18s linear;
+  filter: brightness(2) sepia(0.6) hue-rotate(-35deg) saturate(3);
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.9);
+  animation: unitShakeHeavy 0.3s cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }
 
 .arena-unit--attacking .arena-unit-frame {
@@ -149,48 +151,44 @@
 }
 
 .arena-unit-stars {
-  font-size: 0.72rem;
+  flex-shrink: 0;
+  font-size: 0.65rem;
   font-weight: 900;
-  letter-spacing: 2px;
+  letter-spacing: 1px;
   line-height: 1;
-  margin-bottom: 2px;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
   color: #cbd5e1;
 }
 
-.arena-unit--stars-2 .arena-unit-stars {
-  color: #67e8f9;
-}
-
-.arena-unit--stars-3 .arena-unit-stars {
-  color: #fde047;
-}
+.arena-unit--stars-2 .arena-unit-stars { color: #67e8f9; }
+.arena-unit--stars-3 .arena-unit-stars { color: #fde047; }
 
 .arena-unit-bars {
+  flex-shrink: 0;
   width: 78%;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin-bottom: 3px;
+  gap: 1px;
+  margin: 1px 0 2px;
 }
 
 .arena-bar-track {
   position: relative;
   width: 100%;
-  height: 6px;
+  height: 5px;
   background: #090d14;
-  border: 1px solid rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(15, 23, 42, 0.95);
   border-radius: 2px;
   overflow: hidden;
 }
 
 .arena-bar-track--mana {
-  height: 4px;
+  height: 3px;
 }
 
 .arena-bar-hp {
   height: 100%;
-  transition: width 0.12s linear;
+  transition: width 0.08s linear;
 }
 
 .arena-bar-hp--player {
@@ -199,6 +197,28 @@
 
 .arena-bar-hp--enemy {
   background: linear-gradient(90deg, #dc2626, #f87171);
+}
+
+/* Tic jaune puis gris style TFT sur la barre de vie */
+.arena-bar-trail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  transition: background-color 0.15s ease, opacity 0.25s ease, transform 0.25s ease;
+  transform-origin: left center;
+}
+
+.arena-bar-trail--yellow {
+  background: #fde047;
+  box-shadow: 0 0 6px #facc15;
+  opacity: 1;
+}
+
+.arena-bar-trail--grey {
+  background: #64748b;
+  opacity: 0.35;
+  transform: scaleX(0.15);
 }
 
 .arena-bar-shield {
@@ -215,34 +235,32 @@
   transition: width 0.12s linear;
 }
 
+/* Cadre carre dimensionne par la hauteur disponible restante */
 .arena-unit-frame {
   position: relative;
-  width: 66%;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  width: auto;
+  max-width: 78%;
   aspect-ratio: 1 / 1;
   border-radius: 6px;
   overflow: hidden;
   background: linear-gradient(145deg, #172334, #0d1520);
   border: 2px solid #475569;
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.65);
   display: flex;
   align-items: center;
   justify-content: center;
   transition: transform 0.14s ease, filter 0.12s ease, box-shadow 0.14s ease;
 }
 
-.arena-unit--player .arena-unit-frame {
-  border-color: #38bdf8;
-}
-
-.arena-unit--enemy .arena-unit-frame {
-  border-color: #f87171;
-}
-
+.arena-unit--player .arena-unit-frame { border-color: #38bdf8; }
+.arena-unit--enemy .arena-unit-frame { border-color: #f87171; }
 .arena-unit--stars-2 .arena-unit-frame {
   border-color: #22d3ee;
   box-shadow: 0 0 12px rgba(34, 211, 238, 0.45);
 }
-
 .arena-unit--stars-3 .arena-unit-frame {
   border-color: #facc15;
   box-shadow: 0 0 16px rgba(250, 204, 21, 0.7);
@@ -252,10 +270,11 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
 }
 
 .arena-unit-fallback {
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   color: #bae6fd;
@@ -263,16 +282,18 @@
 }
 
 .arena-unit-label {
+  flex-shrink: 0;
   margin-top: 2px;
-  padding: 1px 6px;
-  background: rgba(9, 14, 22, 0.88);
+  padding: 1px 5px;
+  background: rgba(9, 14, 22, 0.9);
   border: 1px solid rgba(71, 85, 105, 0.65);
   border-radius: 3px;
-  font-size: 0.62rem;
+  font-size: 0.58rem;
   font-weight: 700;
+  line-height: 1.15;
   color: #f1f5f9;
   white-space: nowrap;
-  max-width: 92%;
+  max-width: 94%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -289,6 +310,99 @@
   border-radius: 3px;
 }
 
+/* Couche SVG projectiles a distance */
+.arena-projectiles-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.projectile-beam {
+  animation: beamFade 0.26s ease-out forwards;
+}
+
+.projectile-line-glow {
+  stroke-width: 14;
+  stroke-linecap: round;
+  opacity: 0.45;
+}
+
+.projectile-line-core {
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 28 14;
+  animation: beamDash 0.26s linear forwards;
+}
+
+.projectile-beam--player .projectile-line-glow { stroke: #38bdf8; }
+.projectile-beam--player .projectile-line-core { stroke: #e0f2fe; }
+.projectile-beam--player .projectile-impact { fill: #7dd3fc; }
+
+.projectile-beam--enemy .projectile-line-glow { stroke: #ef4444; }
+.projectile-beam--enemy .projectile-line-core { stroke: #fecaca; }
+.projectile-beam--enemy .projectile-impact { fill: #f87171; }
+
+/* Rond rouge pour les sorts de zone */
+.arena-vfx-aoe {
+  position: absolute;
+  aspect-ratio: 1 / 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(239, 68, 68, 0.42) 0%,
+    rgba(220, 38, 38, 0.28) 55%,
+    rgba(239, 68, 68, 0) 75%
+  );
+  border: 3px solid rgba(248, 113, 113, 0.9);
+  box-shadow: 0 0 24px rgba(239, 68, 68, 0.75);
+  pointer-events: none;
+  z-index: 5;
+  animation: aoePulse 0.7s ease-out forwards;
+}
+
+/* Croix vertes pour les soins */
+.arena-vfx-heal {
+  position: absolute;
+  width: 70px;
+  height: 70px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 7;
+}
+
+.heal-cross {
+  position: absolute;
+  font-weight: 900;
+  color: #4ade80;
+  text-shadow: 0 0 8px #16a34a, 0 0 2px #052e16;
+  animation: healCrossRise 0.7s ease-out forwards;
+}
+
+.heal-cross--1 {
+  left: 14px;
+  top: 28px;
+  font-size: 1.35rem;
+}
+
+.heal-cross--2 {
+  left: 34px;
+  top: 12px;
+  font-size: 1.65rem;
+  animation-delay: 0.06s;
+}
+
+.heal-cross--3 {
+  left: 46px;
+  top: 32px;
+  font-size: 1.25rem;
+  animation-delay: 0.12s;
+}
+
+/* Chiffres flottants */
 .arena-float {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -311,10 +425,54 @@
   100% { opacity: 0; transform: translate(-50%, -170%) scale(1.1); }
 }
 
-@keyframes unitShake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-4px); }
-  75% { transform: translateX(4px); }
+@keyframes unitShakeHeavy {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  15% { transform: translate(-6px, -2px) rotate(-3deg); }
+  30% { transform: translate(6px, 2px) rotate(3deg); }
+  45% { transform: translate(-5px, 2px) rotate(-2deg); }
+  60% { transform: translate(5px, -2px) rotate(2deg); }
+  75% { transform: translate(-3px, 1px) rotate(-1deg); }
+}
+
+@keyframes beamDash {
+  from { stroke-dashoffset: 84; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes beamFade {
+  0% { opacity: 1; }
+  75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes aoePulse {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.35);
+  }
+  70% {
+    opacity: 0.85;
+    transform: translate(-50%, -50%) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.12);
+  }
+}
+
+@keyframes healCrossRise {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.6);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(0) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-26px) scale(0.95);
+  }
 }
 
 @keyframes spellPop {

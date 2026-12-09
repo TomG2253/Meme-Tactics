@@ -2,39 +2,55 @@
 
 ## 1. Spécifications du projet
 - **Concept :** Auto-battler tactique inspiré de TFT avec des memes animés (`.gif`).
-- **Stack :** React 18, TypeScript, Vite, CSS Grid / Tailwind.
+- **Stack :** React 18, TypeScript, Vite, CSS Grid pur (thème sombre bleu-acier et or Hextech).
 - **Hébergement :** GitHub Pages (100 % statique, `base: '/meme-tactics/'`).
-- **Multijoueur :** Asynchrone via Firebase Firestore (sauvegarde du plateau JSON en fin de préparation, affrontement contre le plateau enregistré d'un autre joueur à la même manche).
+- **Multijoueur :**
+  - *Actuel (MVP Solo) :* Mode local contre vagues progressives de bots (`generateBotEnemyBoard`).
+  - *Cible :* Asynchrone via Firebase Firestore (sauvegarde du plateau JSON en fin de préparation, affrontement contre le plateau enregistré d'un autre joueur à la même manche).
 - **Contraintes strictes :**
-  - **Aucun audio** (feedback 100 % visuel : animations CSS, particules, barres, chiffres flottants).
-  - **Assets locaux** uniquement dans `src/assets/memes/*.gif` (compressés, max 256x256 px).
-  - **Séparation Moteur / UI :** Aucune logique de combat dans les composants React ; tout passe par `simulateCombat()` et un tableau `CombatEvent[]`.
+  - **Aucun audio** (feedback 100 % visuel).
+  - **Aucun émoji** dans le code et l'interface.
+  - **Assets locaux** uniquement dans `src/assets/memes/*.gif` (compressés, max 256×256 px), chargés dynamiquement via `import.meta.glob` (`src/utils/memeAssets.ts`).
+  - **Séparation Moteur / UI :** Aucune logique de simulation dans les composants React ; tout passe par `src/engine/` et un journal chronologique `CombatEvent[]`.
 
-## 2. Règles de jeu (MVP)
-- **Plateau :** Grille 7 colonnes × 6 lignes (3 lignes alliées en bas, 3 lignes ennemies en haut). Banc de 9 emplacements.
-- **Économie :** +5 PO par manche, +1 PO d'intérêt par tranche de 10 PO (max +5), Reroll à 2 PO, Achat XP à 4 PO.
-- **Fusion :** 3 exemplaires identiques (1★ → 2★ → 3★) fusionnent automatiquement (PV × 1,8 | ATK × 1,6).
-- **Combat :** Résolution par ticks de 100 ms, gain de +10 Mana par attaque, déclenchement automatique du sort à `manaMax`.
+## 2. Règles de jeu & Architecture implémentée
+- **Plateau & Banc :** Grille 7 colonnes × 6 lignes (lignes `0..2` = ennemi, lignes `3..5` = joueur) et banc de 9 emplacements.
+- **Catalogue (`src/data/units.ts`) :** 12 memes répartis de 1 à 5 PO (`pop_cat`, `doge`, `smudge_cat`, `trollface`, `nyan_cat`, `stonks`, `sad_hamster`, `pepe`, `gigachad`, `skibidi`, `patrick_bateman`, `keyboard_cat`).
+- **Synergies (`src/engine/synergies.ts`) :** 5 synergies (`Cats`, `Classic 2012`, `Brainrot`, `Sigma`, `Cursed`), calculées sur les memes distincts posés sur le plateau.
+- **Économie & Boutique (`src/engine/shop.ts`) :**
+  - Revenus par manche : +5 PO de base, +1 PO d'intérêt par tranche de 10 PO (max +5), +1 PO en cas de victoire, +2 XP passifs.
+  - Actions : Reroll (2 PO), Achat XP (4 PO pour +4 XP), verrouillage de boutique, tirage pondéré par niveau (niveaux 1 à 9).
+- **Fusion 3-en-1 :** 3 exemplaires identiques (`1★ -> 2★ -> 3★`) fusionnent automatiquement (`2★` : PV × 1,8 / ATK × 1,6 ; `3★` : PV × 3,2 / ATK × 2,6).
+- **Moteur de combat (`src/engine/combat.ts`) :**
+  - Simulation déterministe par ticks de 100 ms (plafond 60 s).
+  - Distance de Chebyshev (déplacements diagonaux autorisés toutes les 400 ms), réduction d'armure `100 / (100 + armure)`, gain de +10 Mana par attaque.
+  - 6 effets de sorts supportés : `damage`, `aoe_damage`, `heal`, `shield`, `stun`, `buff_attack_speed`.
+- **Interface & Effets visuels (`src/components/`) :**
+  - Disposition 3 colonnes : `SynergyPanel` (gauche), `ArenaGrid` + `Bench` (centre), `UnitInspectorPanel` (droite), et `ShopDock` (bas).
+  - Replay de combat avec vitesse `1x / 2x`, tics de dégâts jaune puis gris sur les barres de PV (style TFT), projectiles SVG pour les attaques à distance (`range > 1`), cercles rouges au sol pour les sorts de zone, croix vertes pour les soins et tremblements d'impact.
 
 ---
 
 ## 3. État d'avancement (À mettre à jour à chaque commit)
 
 ### Fait
-- [x] Initialisation du dépôt et maquette UI globale
+- [x] Initialisation du dépôt, migration TypeScript (`tsconfig.json`, `vite-env.d.ts`, `main.tsx`, `App.tsx`) et maquette UI
+- [x] Contrats de types partagés (`src/types/game.ts`) et catalogue de 12 memes (`src/data/units.ts`)
+- [x] Chargeur d'assets locaux `MEME_GIFS` (`src/utils/memeAssets.ts`) et intégration de `doge.gif`
+- [x] Moteur de combat déterministe par ticks (`src/engine/combat.ts`)
+- [x] Logique boutique, économie, niveaux, XP et fusion 3-en-1 (`src/engine/shop.ts`)
+- [x] Calcul des synergies actives (`src/engine/synergies.ts`)
+- [x] Interface complète thème Hextech (`ArenaGrid.tsx`, `Bench.tsx`, `ShopDock.tsx`, `SynergyPanel.tsx`, `UnitInspectorPanel.tsx`, `App.tsx`, `App.css`, `ArenaGrid.css`)
+- [x] Animations de combat avancées (projectiles à distance SVG, tics de dégâts TFT jaune/gris, AoE rouge, croix vertes de soin, tremblement d'impact) et mode solo contre bots
 
 ### En cours
-
+- [ ] Intégration des 11 `.gif` manquants dans `src/assets/memes/` (`pop_cat.gif`, `smudge_cat.gif`, `trollface.gif`, `nyan_cat.gif`, `stonks.gif`, `sad_hamster.gif`, `pepe.gif`, `gigachad.gif`, `skibidi.gif`, `patrick_bateman.gif`, `keyboard_cat.gif`)
 
 ### À faire (Backlog)
-- [ ] Types TypeScript (`src/types/game.ts`) et catalogue initial (`src/data/units.ts`)
-- [ ] Intégration de `MEME_GIFS` et affichage de la grille 7×6 + banc 9 places
-- [ ] Logique boutique, économie, XP et fusion 3-en-1 (`src/engine/shop.ts`)
-- [ ] Calcul des synergies (`src/engine/synergies.ts`)
-- [ ] Moteur de combat par ticks (`src/engine/combat.ts`)
-- [ ] Lecteur visuel des événements de combat (`ArenaGrid.tsx`)
-- [ ] Connexion Firebase Firestore (mode asynchrone)
-- [ ] Configuration CI/CD GitHub Actions vers `gh-pages`
+- [ ] Connexion Firebase Firestore dans `src/services/firebase.ts` (sauvegarde et récupération des plateaux par manche)
+- [ ] Intégration du mode multijoueur asynchrone dans `src/App.tsx` (avec bascule Solo / Multi)
+- [ ] Écran de fin de partie / bilan des manches
+- [ ] Configuration `base: '/meme-tactics/'` dans `vite.config.ts` et workflow GitHub Actions pour déploiement automatique sur GitHub Pages
 
 ---
 
@@ -42,4 +58,6 @@
 > **Règle :** Tout commit doit modifier la section 3 ci-dessus et ajouter une ligne en haut de ce journal.
 > Format : `YYYY-MM-DD | @pseudo | Résumé court | Fichiers clés`
 
+- `2026-12-09 | @dev | Refonte UI Hextech, inspecteur d'unité et VFX de combat (projectiles, tics PV TFT, AoE, soins) | src/components/*, src/App.tsx, src/App.css`
+- `2026-12-09 | @dev | Implémentation du moteur complet (combat, boutique, synergies) et migration TypeScript | src/types/game.ts, src/data/units.ts, src/engine/*, src/utils/memeAssets.ts`
 - `2026-12-09 | @init | Création du CDC et cadrage de l'architecture | CDC.md`
