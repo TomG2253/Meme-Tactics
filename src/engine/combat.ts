@@ -8,16 +8,21 @@ import {
 import {
   CombatEvent,
   CombatUnit,
-  GridPos,
   OwnedUnit,
   SpellDefinition,
   SynergyId,
   TeamSide,
+  Vec2,
 } from '../types/game';
 
 const TICK_MS = 100;
 const MAX_COMBAT_DURATION_MS = 60_000;
 const MANA_ON_ATTACK = 10;
+
+/** Vitesse de deplacement en cases par seconde (2.2 cases/s = 0.22 case par tick) */
+const MOVE_SPEED_PER_SEC = 2.2;
+/** Rayon physique d'une unite pour les collisions souples */
+const UNIT_RADIUS = 0.42;
 
 interface ActiveSpeedBuff {
   expiresAtMs: number;
@@ -36,20 +41,18 @@ export interface CombatSimulationResult {
   events: CombatEvent[];
 }
 
-/** Distance de Chebyshev sur la grille 7x6 (autorise les diagonales) */
-function gridDistance(a: GridPos, b: GridPos): number {
-  return Math.max(Math.abs(a.col - b.col), Math.abs(a.row - b.row));
+/** Distance euclidienne entre deux positions continues */
+function vecDistance(a: Vec2, b: Vec2): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-function posKey(pos: GridPos): string {
-  return `${pos.col},${pos.row}`;
+function clampToArena(pos: Vec2): Vec2 {
+  return {
+    x: Math.max(0.45, Math.min(BOARD_COLS - 0.45, pos.x)),
+    y: Math.max(0.45, Math.min(BOARD_ROWS - 0.45, pos.y)),
+  };
 }
 
-function isInsideBoard(pos: GridPos): boolean {
-  return pos.col >= 0 && pos.col < BOARD_COLS && pos.row >= 0 && pos.row < BOARD_ROWS;
-}
-
-/** Calcule les bonus cumules des synergies actives pour une equipe */
 function computeTeamSynergyBonuses(boardUnits: OwnedUnit[]): {
   hpFlat: number;
   hpPercent: number;
@@ -102,7 +105,6 @@ function computeTeamSynergyBonuses(boardUnits: OwnedUnit[]): {
   return { hpFlat, hpPercent, atkPercent, attackSpeedPercent, armorFlat };
 }
 
-/** Instancie les unites de combat d'un camp avec stats d'etoiles et synergies */
 function buildTeamUnits(
   rawUnits: OwnedUnit[],
   side: TeamSide,
@@ -127,13 +129,20 @@ function buildTeamUnits(
       (tpl.stats.attackSpeed * (1 + bonuses.attackSpeedPercent / 100)).toFixed(3)
     );
 
-    const pos: GridPos =
+    const gridCol =
       side === 'enemy' && mirrorEnemyBoard
-        ? {
-            col: BOARD_COLS - 1 - owned.boardPos.col,
-            row: BOARD_ROWS - 1 - owned.boardPos.row,
-          }
-        : { col: owned.boardPos.col, row: owned.boardPos.row };
+        ? BOARD_COLS - 1 - owned.boardPos.col
+        : owned.boardPos.col;
+    const gridRow =
+      side === 'enemy' && mirrorEnemyBoard
+        ? BOARD_ROWS - 1 - owned.boardPos.row
+        : owned.boardPos.row;
+
+    // Centre de la case en coordonnees continues
+    const pos: Vec2 = {
+      x: gridCol + 0.5,
+      y: gridRow + 0.5,
+    };
 
     result.push({
       uid: `${side}_${owned.uid}`,
@@ -142,6 +151,7 @@ function buildTeamUnits(
       side,
       stars: owned.stars,
       pos,
+      facing: pos.x > BOARD_COLS / 2 ? 'left' : 'right',
       maxHp,
       currentHp: maxHp,
       shield: 0,
@@ -162,7 +172,6 @@ function buildTeamUnits(
   return result;
 }
 
-/** Applique la reduction d'armure standard : degats * (100 / (100 + armure)) */
 function calculateMitigatedDamage(rawDamage: number, armor: number): number {
   const factor = 100 / (100 + Math.max(0, armor));
   return Math.max(1, Math.round(rawDamage * factor));
@@ -177,7 +186,7 @@ function findNearestEnemy(
 
   for (const candidate of units) {
     if (!candidate.isAlive || candidate.side === actor.side) continue;
-    const dist = gridDistance(actor.pos, candidate.pos);
+    const dist = vecDistance(actor.pos, candidate.pos);
     if (dist < bestDist) {
       bestDist = dist;
       bestTarget = candidate;
@@ -196,7 +205,7 @@ function findFarthestEnemy(
 
   for (const candidate of units) {
     if (!candidate.isAlive || candidate.side === actor.side) continue;
-    const dist = gridDistance(actor.pos, candidate.pos);
+    const dist = vecDistance(actor.pos, candidate.pos);
     if (dist > bestDist) {
       bestDist = dist;
       bestTarget = candidate;
@@ -225,34 +234,68 @@ function findLowestHpAlly(
   return bestAlly;
 }
 
-/** Choisit la meilleure case libre adjacente pour se rapprocher de la cible */
-function chooseNextStep(
+/**
+ * Calcule le deplacement continu sur un tick :
+ * 1. Attraction directe vers la cible
+ * 2. Force de separation souple avec les autres unites proches (style Boids)
+ */
+function computeFluidStep(
   actor: InternalCombatUnit,
   target: InternalCombatUnit,
-  occupiedCells: Set<string>
-): GridPos | null {
-  let bestPos: GridPos | null = null;
-  let bestDist = gridDistance(actor.pos, target.pos);
+  allUnits: InternalCombatUnit[]
+): Vec2 {
+  const stepDistance = MOVE_SPEED_PER_SEC * (TICK_MS / 1000);
 
-  for (let dCol = -1; dCol <= 1; dCol++) {
-    for (let dRow = -1; dRow <= 1; dRow++) {
-      if (dCol === 0 && dRow === 0) continue;
-      const candidate: GridPos = {
-        col: actor.pos.col + dCol,
-        row: actor.pos.row + dRow,
-      };
-      if (!isInsideBoard(candidate)) continue;
-      if (occupiedCells.has(posKey(candidate))) continue;
+  const dx = target.pos.x - actor.pos.x;
+  const dy = target.pos.y - actor.pos.y;
+  const distToTarget = Math.hypot(dx, dy);
 
-      const dist = gridDistance(candidate, target.pos);
-      if (dist < bestDist) {
-        bestDist = dist;
-        bestPos = candidate;
-      }
+  let dirX = distToTarget > 0.001 ? dx / distToTarget : 0;
+  let dirY = distToTarget > 0.001 ? dy / distToTarget : 0;
+
+  // Force de separation pour glisser autour des allies et ennemis sans blocage
+  let sepX = 0;
+  let sepY = 0;
+  const minSeparation = UNIT_RADIUS * 2;
+
+  for (const other of allUnits) {
+    if (!other.isAlive || other.uid === actor.uid) continue;
+    const odx = actor.pos.x - other.pos.x;
+    const ody = actor.pos.y - other.pos.y;
+    const d = Math.hypot(odx, ody);
+
+    if (d > 0.0001 && d < minSeparation) {
+      const pushStrength = (minSeparation - d) / minSeparation;
+      sepX += (odx / d) * pushStrength * 1.35;
+      sepY += (ody / d) * pushStrength * 1.35;
+    } else if (d <= 0.0001) {
+      // Micro decalage deterministe si superposition exacte
+      sepX += actor.side === 'player' ? 0.25 : -0.25;
     }
   }
 
-  return bestPos;
+  const combinedX = dirX + sepX;
+  const combinedY = dirY + sepY;
+  const combinedLen = Math.hypot(combinedX, combinedY);
+
+  if (combinedLen < 0.001) {
+    return { ...actor.pos };
+  }
+
+  // Ne pas depasser la portee d'attaque
+  const effectiveRange = actor.range + 0.15;
+  const maxAllowedAdvance = Math.max(0.05, distToTarget - effectiveRange + 0.1);
+  const actualStep = Math.min(stepDistance, maxAllowedAdvance);
+
+  const nextPos = clampToArena({
+    x: actor.pos.x + (combinedX / combinedLen) * actualStep,
+    y: actor.pos.y + (combinedY / combinedLen) * actualStep,
+  });
+
+  return {
+    x: Number(nextPos.x.toFixed(3)),
+    y: Number(nextPos.y.toFixed(3)),
+  };
 }
 
 function applyDamage(
@@ -261,8 +304,7 @@ function applyDamage(
   rawAmount: number,
   isSpell: boolean,
   timeMs: number,
-  events: CombatEvent[],
-  occupiedCells: Set<string>
+  events: CombatEvent[]
 ): void {
   if (!target.isAlive) return;
 
@@ -288,11 +330,11 @@ function applyDamage(
 
   if (target.currentHp === 0) {
     target.isAlive = false;
-    occupiedCells.delete(posKey(target.pos));
     events.push({
       type: 'DEATH',
       timeMs,
       uid: target.uid,
+      pos: { ...target.pos },
     });
   }
 }
@@ -310,12 +352,12 @@ function resolveSpellTargets(
     case 'current_target': {
       if (!primaryEnemy || !primaryEnemy.isAlive) return [];
       if (spell.effectType === 'aoe_damage') {
-        const radius = spell.radius ?? 1;
+        const radius = (spell.radius ?? 1) + 0.35;
         return units.filter(
           (u) =>
             u.isAlive &&
             u.side !== caster.side &&
-            gridDistance(primaryEnemy.pos, u.pos) <= radius
+            vecDistance(primaryEnemy.pos, u.pos) <= radius
         );
       }
       return [primaryEnemy];
@@ -325,12 +367,12 @@ function resolveSpellTargets(
       const farthest = findFarthestEnemy(caster, units);
       if (!farthest) return [];
       if (spell.effectType === 'aoe_damage') {
-        const radius = spell.radius ?? 1;
+        const radius = (spell.radius ?? 1) + 0.35;
         return units.filter(
           (u) =>
             u.isAlive &&
             u.side !== caster.side &&
-            gridDistance(farthest.pos, u.pos) <= radius
+            vecDistance(farthest.pos, u.pos) <= radius
         );
       }
       return [farthest];
@@ -342,7 +384,7 @@ function resolveSpellTargets(
     }
 
     case 'around_self': {
-      const radius = spell.radius ?? 1;
+      const radius = (spell.radius ?? 1) + 0.35;
       const wantAllies =
         spell.effectType === 'heal' ||
         spell.effectType === 'shield' ||
@@ -352,7 +394,7 @@ function resolveSpellTargets(
         (u) =>
           u.isAlive &&
           (wantAllies ? u.side === caster.side : u.side !== caster.side) &&
-          gridDistance(caster.pos, u.pos) <= radius
+          vecDistance(caster.pos, u.pos) <= radius
       );
     }
 
@@ -366,8 +408,7 @@ function executeSpell(
   primaryEnemy: InternalCombatUnit | null,
   units: InternalCombatUnit[],
   timeMs: number,
-  events: CombatEvent[],
-  occupiedCells: Set<string>
+  events: CombatEvent[]
 ): void {
   const tpl = UNITS_BY_ID[caster.templateId];
   if (!tpl) return;
@@ -393,7 +434,7 @@ function executeSpell(
     switch (spell.effectType) {
       case 'damage':
       case 'aoe_damage':
-        applyDamage(caster, target, spellValue, true, timeMs, events, occupiedCells);
+        applyDamage(caster, target, spellValue, true, timeMs, events);
         break;
 
       case 'heal': {
@@ -459,6 +500,7 @@ function snapshotCombatUnit(unit: InternalCombatUnit): CombatUnit {
     side: unit.side,
     stars: unit.stars,
     pos: { ...unit.pos },
+    facing: unit.facing,
     maxHp: unit.maxHp,
     currentHp: unit.currentHp,
     shield: unit.shield,
@@ -474,12 +516,6 @@ function snapshotCombatUnit(unit: InternalCombatUnit): CombatUnit {
   };
 }
 
-/**
- * Simule un combat complet par pas de 100ms et retourne le journal d'evenements.
- * @param playerBoard Unites du joueur (lignes 3..5)
- * @param enemyBoard Unites adverses (lignes 3..5 si mirrorEnemyBoard=true, ou 0..2 si false)
- * @param mirrorEnemyBoard True par defaut pour retourner le plateau d'un adversaire Firestore
- */
 export function simulateCombat(
   playerBoard: OwnedUnit[],
   enemyBoard: OwnedUnit[],
@@ -491,8 +527,6 @@ export function simulateCombat(
   const allUnits: InternalCombatUnit[] = [...playerUnits, ...enemyUnits];
   const initialUnits = allUnits.map(snapshotCombatUnit);
   const events: CombatEvent[] = [];
-
-  const occupiedCells = new Set<string>(allUnits.map((u) => posKey(u.pos)));
 
   let timeMs = 0;
 
@@ -512,10 +546,9 @@ export function simulateCombat(
       return { winner, durationMs: timeMs, initialUnits, events };
     }
 
-    // Ordre d'action deterministe : unites les plus proches de la ligne centrale en premier
     const turnOrder = [...allUnits]
       .filter((u) => u.isAlive)
-      .sort((a, b) => Math.abs(2.5 - a.pos.row) - Math.abs(2.5 - b.pos.row));
+      .sort((a, b) => Math.abs(3.0 - a.pos.y) - Math.abs(3.0 - b.pos.y));
 
     for (const actor of turnOrder) {
       if (!actor.isAlive) continue;
@@ -529,47 +562,52 @@ export function simulateCombat(
       const target = findNearestEnemy(actor, allUnits);
       if (!target) continue;
 
-      // Priorite au lancement du sort si mana plein
+      if (target.pos.x < actor.pos.x - 0.05) {
+        actor.facing = 'left';
+      } else if (target.pos.x > actor.pos.x + 0.05) {
+        actor.facing = 'right';
+      }
+
       if (actor.currentMana >= actor.maxMana) {
-        executeSpell(actor, target, allUnits, timeMs, events, occupiedCells);
+        executeSpell(actor, target, allUnits, timeMs, events);
         continue;
       }
 
-      const distance = gridDistance(actor.pos, target.pos);
+      const distance = vecDistance(actor.pos, target.pos);
+      const effectiveRange = actor.range + 0.25;
 
-      if (distance <= actor.range) {
+      if (distance <= effectiveRange) {
         if (timeMs >= actor.nextAttackAtMs) {
+          const isMelee = actor.range <= 1;
+
           events.push({
             type: 'ATTACK',
             timeMs,
             attackerUid: actor.uid,
             targetUid: target.uid,
+            isMelee,
           });
 
-          applyDamage(actor, target, actor.atk, false, timeMs, events, occupiedCells);
+          applyDamage(actor, target, actor.atk, false, timeMs, events);
 
           actor.currentMana = Math.min(actor.maxMana, actor.currentMana + MANA_ON_ATTACK);
           const cooldownMs = Math.max(TICK_MS, Math.round(1000 / actor.attackSpeed));
           actor.nextAttackAtMs = timeMs + cooldownMs;
         }
       } else {
-        // Deplacement d'une case toutes les 400ms (4 ticks)
-        if (timeMs % 400 === 0) {
-          const nextPos = chooseNextStep(actor, target, occupiedCells);
-          if (nextPos) {
-            const from = { ...actor.pos };
-            occupiedCells.delete(posKey(from));
-            actor.pos = nextPos;
-            occupiedCells.add(posKey(nextPos));
+        // Deplacement continu a chaque tick de 100ms
+        const from = { ...actor.pos };
+        const nextPos = computeFluidStep(actor, target, allUnits);
 
-            events.push({
-              type: 'MOVE',
-              timeMs,
-              uid: actor.uid,
-              from,
-              to: { ...nextPos },
-            });
-          }
+        if (vecDistance(from, nextPos) >= 0.015) {
+          actor.pos = nextPos;
+          events.push({
+            type: 'MOVE',
+            timeMs,
+            uid: actor.uid,
+            from,
+            to: { ...nextPos },
+          });
         }
       }
     }

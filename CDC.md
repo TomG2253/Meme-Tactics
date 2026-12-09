@@ -2,7 +2,7 @@
 
 ## 1. Spécifications du projet
 - **Concept :** Auto-battler tactique inspiré de TFT avec des memes animés (`.gif`).
-- **Stack :** React 18, TypeScript, Vite, CSS Grid pur (thème sombre bleu-acier et or Hextech).
+- **Stack :** React 18, TypeScript, Vite, CSS Grid / SVG pur (thème sombre bleu-acier et or Hextech).
 - **Hébergement :** GitHub Pages (100 % statique, `base: '/meme-tactics/'`).
 - **Multijoueur :**
   - *Actuel (MVP Solo) :* Mode local contre vagues progressives de bots (`generateBotEnemyBoard`).
@@ -23,11 +23,12 @@
 - **Fusion 3-en-1 :** 3 exemplaires identiques (`1★ -> 2★ -> 3★`) fusionnent automatiquement (`2★` : PV × 1,8 / ATK × 1,6 ; `3★` : PV × 3,2 / ATK × 2,6).
 - **Moteur de combat (`src/engine/combat.ts`) :**
   - Simulation déterministe par ticks de 100 ms (plafond 60 s).
-  - Distance de Chebyshev (déplacements diagonaux autorisés toutes les 400 ms), réduction d'armure `100 / (100 + armure)`, gain de +10 Mana par attaque.
-  - 6 effets de sorts supportés : `damage`, `aoe_damage`, `heal`, `shield`, `stun`, `buff_attack_speed`.
+  - **Déplacement libre continu (`Vec2`) :** La grille sert uniquement au placement en préparation ; en combat, les unités se déplacent en coordonnées flottantes (`0.0..7.0` × `0.0..6.0`) à 2,2 cases/s avec répulsion souple (`UNIT_RADIUS = 0.42`, style Boids) pour contourner naturellement alliés et ennemis sans blocage de case.
+  - Réduction d'armure `100 / (100 + armure)`, gain de +10 Mana par attaque, et 6 effets de sorts (`damage`, `aoe_damage`, `heal`, `shield`, `stun`, `buff_attack_speed`).
 - **Interface & Effets visuels (`src/components/`) :**
-  - Disposition 3 colonnes : `SynergyPanel` (gauche), `ArenaGrid` + `Bench` (centre), `UnitInspectorPanel` (droite), et `ShopDock` (bas).
-  - Replay de combat avec vitesse `1x / 2x`, tics de dégâts jaune puis gris sur les barres de PV (style TFT), projectiles SVG pour les attaques à distance (`range > 1`), cercles rouges au sol pour les sorts de zone, croix vertes pour les soins et tremblements d'impact.
+  - Disposition 3 colonnes : `SynergyPanel` (gauche), `ArenaGrid` agrandie (`960px`) + `Bench` (centre), `UnitInspectorPanel` (droite), et `ShopDock` (bas).
+  - Replay de combat avec vitesse `1x / 2x`, interpolation linéaire fluide, orientation gauche/droite dynamique et balancement de marche.
+  - Feedbacks visuels : fente directionnelle + arc de coupe et étincelles en mêlée, projectiles SVG à distance (`range > 1`), tics de dégâts jaune puis gris sur les barres de PV (style TFT), cercles rouges AoE, croix vertes de soin, explosion de particules à l'élimination et secousse d'arène sur gros impacts.
 
 ---
 
@@ -41,7 +42,8 @@
 - [x] Logique boutique, économie, niveaux, XP et fusion 3-en-1 (`src/engine/shop.ts`)
 - [x] Calcul des synergies actives (`src/engine/synergies.ts`)
 - [x] Interface complète thème Hextech (`ArenaGrid.tsx`, `Bench.tsx`, `ShopDock.tsx`, `SynergyPanel.tsx`, `UnitInspectorPanel.tsx`, `App.tsx`, `App.css`, `ArenaGrid.css`)
-- [x] Animations de combat avancées (projectiles à distance SVG, tics de dégâts TFT jaune/gris, AoE rouge, croix vertes de soin, tremblement d'impact) et mode solo contre bots
+- [x] Déplacement libre en coordonnées flottantes (`Vec2`) avec collisions souples et agrandissement de l'arène (`960px`)
+- [x] Animations de combat complètes (fente mêlée + arc de coupe/étincelles, projectiles SVG, tics PV TFT jaune/gris, AoE rouge, croix vertes de soin, explosion de mort et secousse d'arène)
 
 ### En cours
 - [ ] Intégration des 11 `.gif` manquants dans `src/assets/memes/` (`pop_cat.gif`, `smudge_cat.gif`, `trollface.gif`, `nyan_cat.gif`, `stonks.gif`, `sad_hamster.gif`, `pepe.gif`, `gigachad.gif`, `skibidi.gif`, `patrick_bateman.gif`, `keyboard_cat.gif`)
@@ -51,6 +53,7 @@
 - [ ] Intégration du mode multijoueur asynchrone dans `src/App.tsx` (avec bascule Solo / Multi)
 - [ ] Écran de fin de partie / bilan des manches
 - [ ] Configuration `base: '/meme-tactics/'` dans `vite.config.ts` et workflow GitHub Actions pour déploiement automatique sur GitHub Pages
+- [ ] *(Optionnel / Post-MVP)* Système d'objets memes équipables
 
 ---
 
@@ -58,6 +61,7 @@
 > **Règle :** Tout commit doit modifier la section 3 ci-dessus et ajouter une ligne en haut de ce journal.
 > Format : `YYYY-MM-DD | @pseudo | Résumé court | Fichiers clés`
 
+- `2026-12-09 | @dev | Déplacement libre continu (Vec2), agrandissement de l'arène et VFX mêlée/mort/secousse | src/types/game.ts, src/engine/combat.ts, src/components/ArenaGrid.tsx, src/components/ArenaGrid.css, src/App.css`
 - `2026-12-09 | @dev | Refonte UI Hextech, inspecteur d'unité et VFX de combat (projectiles, tics PV TFT, AoE, soins) | src/components/*, src/App.tsx, src/App.css`
 - `2026-12-09 | @dev | Implémentation du moteur complet (combat, boutique, synergies) et migration TypeScript | src/types/game.ts, src/data/units.ts, src/engine/*, src/utils/memeAssets.ts`
 - `2026-12-09 | @init | Création du CDC et cadrage de l'architecture | CDC.md`

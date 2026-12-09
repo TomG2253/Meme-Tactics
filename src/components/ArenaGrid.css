@@ -4,29 +4,29 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  max-width: 780px;
+  max-width: 960px;
   margin: 0 auto;
   user-select: none;
 }
 
 .arena-spell-banner {
-  padding: 6px 18px;
+  padding: 6px 20px;
   border-radius: 4px;
-  font-size: 0.82rem;
-  letter-spacing: 0.04em;
+  font-size: 0.84rem;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: #f8fafc;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
   animation: spellPop 0.25s ease-out;
 }
 
 .arena-spell-banner--player {
-  background: linear-gradient(90deg, rgba(14, 116, 144, 0.9), rgba(30, 58, 138, 0.95));
+  background: linear-gradient(90deg, rgba(14, 116, 144, 0.92), rgba(30, 58, 138, 0.95));
   border: 1px solid #38bdf8;
 }
 
 .arena-spell-banner--enemy {
-  background: linear-gradient(90deg, rgba(153, 27, 27, 0.95), rgba(127, 29, 29, 0.9));
+  background: linear-gradient(90deg, rgba(153, 27, 27, 0.95), rgba(127, 29, 29, 0.92));
   border: 1px solid #f87171;
 }
 
@@ -34,7 +34,7 @@
   position: relative;
   display: grid;
   width: 100%;
-  aspect-ratio: 7 / 5.6;
+  aspect-ratio: 7 / 5.7;
   background:
     radial-gradient(circle at 50% 58%, rgba(20, 62, 82, 0.55) 0%, rgba(10, 18, 28, 0.96) 78%),
     #09111a;
@@ -45,6 +45,11 @@
     inset 0 0 40px rgba(14, 116, 144, 0.18);
   border-radius: 10px;
   overflow: hidden;
+}
+
+/* Secousse globale de l'arene lors des gros impacts / AoE */
+.arena-grid--shake {
+  animation: arenaImpactShake 0.24s cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }
 
 .arena-grid::after {
@@ -92,14 +97,14 @@
 .arena-cell--droppable::before {
   content: '+';
   position: absolute;
-  inset: 14%;
+  inset: 12%;
   display: flex;
   align-items: center;
   justify-content: center;
   border: 1px solid rgba(103, 232, 249, 0.45);
   border-radius: 6px;
   color: rgba(103, 232, 249, 0.75);
-  font-size: 1.25rem;
+  font-size: 1.4rem;
   font-weight: 300;
   background: rgba(8, 51, 68, 0.35);
 }
@@ -111,7 +116,9 @@
   box-shadow: 0 0 12px rgba(250, 204, 21, 0.35);
 }
 
-/* Unites */
+/* =========================================================
+   UNITES EN DEPLACEMENT LIBRE
+   ========================================================= */
 .arena-unit {
   position: absolute;
   top: 0;
@@ -122,28 +129,34 @@
   justify-content: space-between;
   padding: 2px 3px 3px;
   box-sizing: border-box;
-  overflow: hidden;
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   z-index: 3;
   cursor: pointer;
+  will-change: transform;
 }
 
 .arena-unit--selected .arena-unit-frame {
   outline: 2px solid #fde047;
   box-shadow: 0 0 18px rgba(250, 204, 21, 0.85);
-  transform: scale(1.05);
+  transform: scale(1.06);
+}
+
+/* Balancement naturel pendant la course */
+.arena-unit--moving .arena-unit-frame {
+  animation: walkWobble 0.28s ease-in-out infinite;
+}
+
+/* Fente au corps a corps */
+.arena-unit--lunging .arena-unit-frame {
+  transform: scale(1.2);
+  box-shadow: 0 0 20px rgba(250, 204, 21, 0.8);
 }
 
 /* Tremblement renforce lors de la reception de degats */
 .arena-unit--hit .arena-unit-frame {
   filter: brightness(2) sepia(0.6) hue-rotate(-35deg) saturate(3);
   border-color: #ef4444 !important;
-  box-shadow: 0 0 18px rgba(239, 68, 68, 0.9);
+  box-shadow: 0 0 20px rgba(239, 68, 68, 0.95);
   animation: unitShakeHeavy 0.3s cubic-bezier(0.36, 0.07, 0.19, 0.97);
-}
-
-.arena-unit--attacking .arena-unit-frame {
-  transform: scale(1.16);
 }
 
 .arena-unit--stunned .arena-unit-frame {
@@ -152,7 +165,7 @@
 
 .arena-unit-stars {
   flex-shrink: 0;
-  font-size: 0.65rem;
+  font-size: 0.68rem;
   font-weight: 900;
   letter-spacing: 1px;
   line-height: 1;
@@ -165,7 +178,7 @@
 
 .arena-unit-bars {
   flex-shrink: 0;
-  width: 78%;
+  width: 82%;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -175,7 +188,7 @@
 .arena-bar-track {
   position: relative;
   width: 100%;
-  height: 5px;
+  height: 6px;
   background: #090d14;
   border: 1px solid rgba(15, 23, 42, 0.95);
   border-radius: 2px;
@@ -183,7 +196,7 @@
 }
 
 .arena-bar-track--mana {
-  height: 3px;
+  height: 3.5px;
 }
 
 .arena-bar-hp {
@@ -235,24 +248,28 @@
   transition: width 0.12s linear;
 }
 
-/* Cadre carre dimensionne par la hauteur disponible restante */
+/* Cadre GIF agrandi */
 .arena-unit-frame {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
   height: 100%;
   width: auto;
-  max-width: 78%;
+  max-width: 86%;
   aspect-ratio: 1 / 1;
-  border-radius: 6px;
+  border-radius: 7px;
   overflow: hidden;
   background: linear-gradient(145deg, #172334, #0d1520);
   border: 2px solid #475569;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.7);
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.14s ease, filter 0.12s ease, box-shadow 0.14s ease;
+  transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.14s ease;
+}
+
+.arena-unit-frame--left .arena-unit-gif {
+  transform: scaleX(-1);
 }
 
 .arena-unit--player .arena-unit-frame { border-color: #38bdf8; }
@@ -263,7 +280,7 @@
 }
 .arena-unit--stars-3 .arena-unit-frame {
   border-color: #facc15;
-  box-shadow: 0 0 16px rgba(250, 204, 21, 0.7);
+  box-shadow: 0 0 16px rgba(250, 204, 21, 0.75);
 }
 
 .arena-unit-gif {
@@ -274,7 +291,7 @@
 }
 
 .arena-unit-fallback {
-  font-size: 0.78rem;
+  font-size: 0.85rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   color: #bae6fd;
@@ -284,16 +301,16 @@
 .arena-unit-label {
   flex-shrink: 0;
   margin-top: 2px;
-  padding: 1px 5px;
+  padding: 1px 6px;
   background: rgba(9, 14, 22, 0.9);
   border: 1px solid rgba(71, 85, 105, 0.65);
   border-radius: 3px;
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   font-weight: 700;
   line-height: 1.15;
   color: #f1f5f9;
   white-space: nowrap;
-  max-width: 94%;
+  max-width: 96%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -304,13 +321,97 @@
   transform: translateY(-50%);
   background: #f59e0b;
   color: #090d14;
-  font-size: 0.58rem;
+  font-size: 0.6rem;
   font-weight: 900;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 3px;
 }
 
-/* Couche SVG projectiles a distance */
+/* =========================================================
+   VFX CORPS A CORPS (ARC DE COUPE + ETINCELLES)
+   ========================================================= */
+.arena-melee-slash {
+  position: absolute;
+  width: 74px;
+  height: 74px;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.slash-arc {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  border-right: 6px solid #fef08a;
+  border-top: 3px solid rgba(253, 224, 71, 0.4);
+  border-bottom: 3px solid rgba(253, 224, 71, 0.4);
+  filter: drop-shadow(0 0 8px #f59e0b);
+  animation: slashSweep 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.arena-melee-slash--enemy .slash-arc {
+  border-right-color: #fca5a5;
+  filter: drop-shadow(0 0 8px #ef4444);
+}
+
+.slash-spark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 12px;
+  height: 3px;
+  background: #fef08a;
+  border-radius: 2px;
+  box-shadow: 0 0 6px #facc15;
+  animation: sparkFly 0.25s ease-out forwards;
+}
+
+.slash-spark.s1 { --tx: 26px; --ty: -20px; --rot: -35deg; }
+.slash-spark.s2 { --tx: 32px; --ty: 4px; --rot: 10deg; }
+.slash-spark.s3 { --tx: 22px; --ty: 24px; --rot: 45deg; }
+
+/* =========================================================
+   EXPLOSION D'ELIMINATION
+   ========================================================= */
+.arena-death-burst {
+  position: absolute;
+  width: 90px;
+  height: 90px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 9;
+}
+
+.burst-ring {
+  position: absolute;
+  inset: 15px;
+  border-radius: 50%;
+  border: 3px solid #f8fafc;
+  animation: burstRingExpand 0.5s ease-out forwards;
+}
+
+.arena-death-burst--player .burst-ring { border-color: #38bdf8; }
+.arena-death-burst--enemy .burst-ring { border-color: #f87171; }
+
+.burst-particle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fde047;
+  animation: deathParticle 0.52s ease-out forwards;
+}
+
+.burst-particle.p1 { --dx: -34px; --dy: -28px; }
+.burst-particle.p2 { --dx: 34px; --dy: -24px; }
+.burst-particle.p3 { --dx: -28px; --dy: 30px; }
+.burst-particle.p4 { --dx: 30px; --dy: 28px; }
+
+/* =========================================================
+   PROJECTILES A DISTANCE & SORTS
+   ========================================================= */
 .arena-projectiles-layer {
   position: absolute;
   inset: 0;
@@ -345,7 +446,6 @@
 .projectile-beam--enemy .projectile-line-core { stroke: #fecaca; }
 .projectile-beam--enemy .projectile-impact { fill: #f87171; }
 
-/* Rond rouge pour les sorts de zone */
 .arena-vfx-aoe {
   position: absolute;
   aspect-ratio: 1 / 1;
@@ -353,22 +453,21 @@
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    rgba(239, 68, 68, 0.42) 0%,
-    rgba(220, 38, 38, 0.28) 55%,
+    rgba(239, 68, 68, 0.45) 0%,
+    rgba(220, 38, 38, 0.3) 55%,
     rgba(239, 68, 68, 0) 75%
   );
-  border: 3px solid rgba(248, 113, 113, 0.9);
-  box-shadow: 0 0 24px rgba(239, 68, 68, 0.75);
+  border: 3px solid rgba(248, 113, 113, 0.92);
+  box-shadow: 0 0 26px rgba(239, 68, 68, 0.8);
   pointer-events: none;
   z-index: 5;
   animation: aoePulse 0.7s ease-out forwards;
 }
 
-/* Croix vertes pour les soins */
 .arena-vfx-heal {
   position: absolute;
-  width: 70px;
-  height: 70px;
+  width: 76px;
+  height: 76px;
   transform: translate(-50%, -50%);
   pointer-events: none;
   z-index: 7;
@@ -382,31 +481,15 @@
   animation: healCrossRise 0.7s ease-out forwards;
 }
 
-.heal-cross--1 {
-  left: 14px;
-  top: 28px;
-  font-size: 1.35rem;
-}
-
-.heal-cross--2 {
-  left: 34px;
-  top: 12px;
-  font-size: 1.65rem;
-  animation-delay: 0.06s;
-}
-
-.heal-cross--3 {
-  left: 46px;
-  top: 32px;
-  font-size: 1.25rem;
-  animation-delay: 0.12s;
-}
+.heal-cross--1 { left: 14px; top: 28px; font-size: 1.4rem; }
+.heal-cross--2 { left: 34px; top: 12px; font-size: 1.75rem; animation-delay: 0.06s; }
+.heal-cross--3 { left: 48px; top: 32px; font-size: 1.3rem; animation-delay: 0.12s; }
 
 /* Chiffres flottants */
 .arena-float {
   position: absolute;
   transform: translate(-50%, -50%);
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   font-weight: 900;
   pointer-events: none;
   z-index: 10;
@@ -415,14 +498,59 @@
 }
 
 .arena-float--damage { color: #f87171; }
-.arena-float--spell { color: #e879f9; font-size: 0.98rem; }
+.arena-float--spell { color: #e879f9; font-size: 1.05rem; }
 .arena-float--heal { color: #4ade80; }
 .arena-float--shield { color: #f8fafc; }
 .arena-float--stun { color: #fbbf24; }
 
+@keyframes walkWobble {
+  0%, 100% { transform: rotate(-3.5deg) translateY(0); }
+  50% { transform: rotate(3.5deg) translateY(-2px); }
+}
+
+@keyframes slashSweep {
+  0% {
+    opacity: 1;
+    transform: scale(0.55) rotate(-35deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.25) rotate(35deg);
+  }
+}
+
+@keyframes sparkFly {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(var(--rot)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) rotate(var(--rot)) scale(0.4);
+  }
+}
+
+@keyframes burstRingExpand {
+  0% { opacity: 1; transform: scale(0.3); }
+  100% { opacity: 0; transform: scale(1.45); }
+}
+
+@keyframes deathParticle {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.2); }
+}
+
+@keyframes arenaImpactShake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-4px, 3px); }
+  40% { transform: translate(4px, -3px); }
+  60% { transform: translate(-3px, -2px); }
+  80% { transform: translate(3px, 2px); }
+}
+
 @keyframes floatUp {
   0% { opacity: 1; transform: translate(-50%, -40%) scale(0.9); }
-  100% { opacity: 0; transform: translate(-50%, -170%) scale(1.1); }
+  100% { opacity: 0; transform: translate(-50%, -175%) scale(1.12); }
 }
 
 @keyframes unitShakeHeavy {
@@ -446,33 +574,15 @@
 }
 
 @keyframes aoePulse {
-  0% {
-    opacity: 0.95;
-    transform: translate(-50%, -50%) scale(0.35);
-  }
-  70% {
-    opacity: 0.85;
-    transform: translate(-50%, -50%) scale(1.05);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(1.12);
-  }
+  0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.35); }
+  70% { opacity: 0.85; transform: translate(-50%, -50%) scale(1.05); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.12); }
 }
 
 @keyframes healCrossRise {
-  0% {
-    opacity: 0;
-    transform: translateY(8px) scale(0.6);
-  }
-  30% {
-    opacity: 1;
-    transform: translateY(0) scale(1.1);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-26px) scale(0.95);
-  }
+  0% { opacity: 0; transform: translateY(8px) scale(0.6); }
+  30% { opacity: 1; transform: translateY(0) scale(1.1); }
+  100% { opacity: 0; transform: translateY(-26px) scale(0.95); }
 }
 
 @keyframes spellPop {

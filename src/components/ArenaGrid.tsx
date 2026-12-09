@@ -12,14 +12,15 @@ import {
   GridPos,
   OwnedUnit,
   TeamSide,
+  Vec2,
 } from '../types/game';
 import { MEME_GIFS } from '../utils/memeAssets';
 import './ArenaGrid.css';
 
 interface FloatingText {
   id: string;
-  col: number;
-  row: number;
+  x: number;
+  y: number;
   text: string;
   variant: 'damage' | 'spell' | 'heal' | 'shield' | 'stun';
 }
@@ -40,18 +41,33 @@ interface DamageTrail {
 
 interface RangedProjectile {
   id: string;
-  fromCol: number;
-  fromRow: number;
-  toCol: number;
-  toRow: number;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  side: TeamSide;
+}
+
+interface MeleeSlashVfx {
+  id: string;
+  x: number;
+  y: number;
+  angleDeg: number;
+  side: TeamSide;
+}
+
+interface DeathBurstVfx {
+  id: string;
+  x: number;
+  y: number;
   side: TeamSide;
 }
 
 interface SpellVisualEffect {
   id: string;
   type: 'aoe_circle' | 'heal_cross';
-  col: number;
-  row: number;
+  x: number;
+  y: number;
   radius: number;
 }
 
@@ -92,12 +108,16 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
 }) => {
   const [combatUnits, setCombatUnits] = useState<CombatUnit[]>([]);
   const [hitFlashUids, setHitFlashUids] = useState<Record<string, boolean>>({});
-  const [attackingUids, setAttackingUids] = useState<Record<string, boolean>>({});
+  const [movingUids, setMovingUids] = useState<Record<string, boolean>>({});
+  const [meleeLunges, setMeleeLunges] = useState<Record<string, { dx: number; dy: number }>>({});
   const [damageTrails, setDamageTrails] = useState<Record<string, DamageTrail[]>>({});
   const [projectiles, setProjectiles] = useState<RangedProjectile[]>([]);
+  const [meleeSlashes, setMeleeSlashes] = useState<MeleeSlashVfx[]>([]);
+  const [deathBursts, setDeathBursts] = useState<DeathBurstVfx[]>([]);
   const [spellEffects, setSpellEffects] = useState<SpellVisualEffect[]>([]);
   const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
   const [spellCallout, setSpellCallout] = useState<SpellCallout | null>(null);
+  const [arenaShaking, setArenaShaking] = useState<boolean>(false);
   const [currentTimeMs, setCurrentTimeMs] = useState<number>(0);
 
   const eventCursorRef = useRef<number>(0);
@@ -119,10 +139,14 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
       setFloatingTexts([]);
       setSpellCallout(null);
       setHitFlashUids({});
-      setAttackingUids({});
+      setMovingUids({});
+      setMeleeLunges({});
       setDamageTrails({});
       setProjectiles([]);
+      setMeleeSlashes([]);
+      setDeathBursts([]);
       setSpellEffects([]);
+      setArenaShaking(false);
       setCurrentTimeMs(0);
       eventCursorRef.current = 0;
       elapsedMsRef.current = 0;
@@ -140,6 +164,8 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
     setSpellCallout(null);
     setDamageTrails({});
     setProjectiles([]);
+    setMeleeSlashes([]);
+    setDeathBursts([]);
     setSpellEffects([]);
     eventCursorRef.current = 0;
     elapsedMsRef.current = 0;
@@ -171,37 +197,65 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
 
         const newFloats: FloatingText[] = [];
         const newHits: string[] = [];
-        const newAttackers: string[] = [];
+        const newMovers: string[] = [];
+        const newLunges: Record<string, { dx: number; dy: number }> = {};
         const newProjectiles: RangedProjectile[] = [];
+        const newSlashes: MeleeSlashVfx[] = [];
+        const newDeaths: DeathBurstVfx[] = [];
         const newSpellVfx: SpellVisualEffect[] = [];
         const newTrails: Array<{ uid: string; trail: DamageTrail }> = [];
+        let triggerHeavyShake = false;
 
         for (const ev of batch) {
           switch (ev.type) {
             case 'MOVE': {
               const unit = map.get(ev.uid);
-              if (unit) unit.pos = { ...ev.to };
+              if (unit) {
+                if (ev.to.x < unit.pos.x - 0.01) unit.facing = 'left';
+                else if (ev.to.x > unit.pos.x + 0.01) unit.facing = 'right';
+                unit.pos = { ...ev.to };
+                newMovers.push(unit.uid);
+              }
               break;
             }
 
             case 'ATTACK': {
               const attacker = map.get(ev.attackerUid);
               const target = map.get(ev.targetUid);
-              if (attacker) {
+              if (attacker && target) {
                 attacker.currentMana = Math.min(
                   attacker.maxMana,
                   attacker.currentMana + 10
                 );
-                newAttackers.push(attacker.uid);
+                attacker.facing = target.pos.x < attacker.pos.x ? 'left' : 'right';
 
-                // Animation de projectile pour les attaques a distance
-                if (attacker.range > 1 && target) {
+                const dx = target.pos.x - attacker.pos.x;
+                const dy = target.pos.y - attacker.pos.y;
+                const dist = Math.hypot(dx, dy) || 1;
+
+                if (ev.isMelee) {
+                  // Fente physique vers l'adversaire + arc de coupe sur la cible
+                  newLunges[attacker.uid] = {
+                    dx: (dx / dist) * 34,
+                    dy: (dy / dist) * 34,
+                  };
+
+                  const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+                  newSlashes.push({
+                    id: `slash_${attacker.uid}_${ev.timeMs}_${Math.random()}`,
+                    x: target.pos.x,
+                    y: target.pos.y,
+                    angleDeg,
+                    side: attacker.side,
+                  });
+                } else {
+                  // Rayon projectile pour les attaques a distance
                   newProjectiles.push({
                     id: `proj_${attacker.uid}_${ev.timeMs}_${Math.random()}`,
-                    fromCol: attacker.pos.col,
-                    fromRow: attacker.pos.row,
-                    toCol: target.pos.col,
-                    toRow: target.pos.row,
+                    fromX: attacker.pos.x,
+                    fromY: attacker.pos.y,
+                    toX: target.pos.x,
+                    toY: target.pos.y,
                     side: attacker.side,
                   });
                 }
@@ -222,6 +276,7 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
 
                 const tpl = UNITS_BY_ID[caster.templateId];
                 if (tpl && tpl.spell.effectType === 'aoe_damage') {
+                  triggerHeavyShake = true;
                   const primaryTarget =
                     ev.targetUids.length > 0 ? map.get(ev.targetUids[0]) : undefined;
                   const centerPos =
@@ -232,8 +287,8 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
                   newSpellVfx.push({
                     id: `aoe_${caster.uid}_${ev.timeMs}_${Math.random()}`,
                     type: 'aoe_circle',
-                    col: centerPos.col,
-                    row: centerPos.row,
+                    x: centerPos.x,
+                    y: centerPos.y,
                     radius: tpl.spell.radius ?? 1,
                   });
                 }
@@ -256,7 +311,6 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
                 target.currentHp = Math.max(0, target.currentHp - rem);
                 const actualHpLost = hpBefore - target.currentHp;
 
-                // Tic jaune sur la barre de vie pour les PV reellement perdus
                 if (actualHpLost > 0 && target.maxHp > 0) {
                   const startPercent = (target.currentHp / target.maxHp) * 100;
                   const widthPercent = (actualHpLost / target.maxHp) * 100;
@@ -271,11 +325,15 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
                   });
                 }
 
+                if (ev.amount >= 150 || ev.isSpell) {
+                  triggerHeavyShake = true;
+                }
+
                 newHits.push(target.uid);
                 newFloats.push({
                   id: `dmg_${ev.targetUid}_${ev.timeMs}_${Math.random()}`,
-                  col: target.pos.col,
-                  row: target.pos.row,
+                  x: target.pos.x,
+                  y: target.pos.y - 0.35,
                   text: `-${ev.amount}`,
                   variant: ev.isSpell ? 'spell' : 'damage',
                 });
@@ -290,14 +348,14 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
                 newSpellVfx.push({
                   id: `healvfx_${ev.targetUid}_${ev.timeMs}_${Math.random()}`,
                   type: 'heal_cross',
-                  col: target.pos.col,
-                  row: target.pos.row,
+                  x: target.pos.x,
+                  y: target.pos.y,
                   radius: 1,
                 });
                 newFloats.push({
                   id: `heal_${ev.targetUid}_${ev.timeMs}_${Math.random()}`,
-                  col: target.pos.col,
-                  row: target.pos.row,
+                  x: target.pos.x,
+                  y: target.pos.y - 0.35,
                   text: `+${ev.amount}`,
                   variant: 'heal',
                 });
@@ -311,8 +369,8 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
                 target.shield += ev.amount;
                 newFloats.push({
                   id: `shd_${ev.targetUid}_${ev.timeMs}_${Math.random()}`,
-                  col: target.pos.col,
-                  row: target.pos.row,
+                  x: target.pos.x,
+                  y: target.pos.y - 0.35,
                   text: `+${ev.amount}`,
                   variant: 'shield',
                 });
@@ -326,8 +384,8 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
                 target.stunnedUntilMs = ev.timeMs + ev.durationMs;
                 newFloats.push({
                   id: `stun_${ev.targetUid}_${ev.timeMs}_${Math.random()}`,
-                  col: target.pos.col,
-                  row: target.pos.row,
+                  x: target.pos.x,
+                  y: target.pos.y - 0.35,
                   text: 'STUN',
                   variant: 'stun',
                 });
@@ -340,6 +398,12 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
               if (target) {
                 target.isAlive = false;
                 target.currentHp = 0;
+                newDeaths.push({
+                  id: `death_${ev.uid}_${ev.timeMs}`,
+                  x: ev.pos.x,
+                  y: ev.pos.y,
+                  side: target.side,
+                });
               }
               break;
             }
@@ -357,7 +421,56 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
           }
         }
 
-        // Gestion du tic jaune -> gris -> disparition sur les barres de PV
+        if (triggerHeavyShake) {
+          setArenaShaking(true);
+          window.setTimeout(() => setArenaShaking(false), 240);
+        }
+
+        if (newMovers.length > 0) {
+          setMovingUids((prev) => {
+            const next = { ...prev };
+            newMovers.forEach((id) => {
+              next[id] = true;
+            });
+            return next;
+          });
+          window.setTimeout(() => {
+            setMovingUids((prev) => {
+              const next = { ...prev };
+              newMovers.forEach((id) => delete next[id]);
+              return next;
+            });
+          }, 140);
+        }
+
+        if (Object.keys(newLunges).length > 0) {
+          setMeleeLunges((prev) => ({ ...prev, ...newLunges }));
+          const lungeIds = Object.keys(newLunges);
+          window.setTimeout(() => {
+            setMeleeLunges((prev) => {
+              const next = { ...prev };
+              lungeIds.forEach((id) => delete next[id]);
+              return next;
+            });
+          }, 150);
+        }
+
+        if (newSlashes.length > 0) {
+          setMeleeSlashes((prev) => [...prev, ...newSlashes]);
+          const slashIds = new Set(newSlashes.map((s) => s.id));
+          window.setTimeout(() => {
+            setMeleeSlashes((prev) => prev.filter((s) => !slashIds.has(s.id)));
+          }, 260);
+        }
+
+        if (newDeaths.length > 0) {
+          setDeathBursts((prev) => [...prev, ...newDeaths]);
+          const deathIds = new Set(newDeaths.map((d) => d.id));
+          window.setTimeout(() => {
+            setDeathBursts((prev) => prev.filter((d) => !deathIds.has(d.id)));
+          }, 550);
+        }
+
         if (newTrails.length > 0) {
           setDamageTrails((prev) => {
             const next = { ...prev };
@@ -369,7 +482,6 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
 
           const createdIds = new Set(newTrails.map((t) => t.trail.id));
 
-          // Passage jaune -> gris apres 220ms
           window.setTimeout(() => {
             setDamageTrails((prev) => {
               const next: Record<string, DamageTrail[]> = {};
@@ -382,15 +494,12 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
             });
           }, 220);
 
-          // Suppression apres 560ms
           window.setTimeout(() => {
             setDamageTrails((prev) => {
               const next: Record<string, DamageTrail[]> = {};
               for (const [uid, list] of Object.entries(prev)) {
                 const filtered = list.filter((tr) => !createdIds.has(tr.id));
-                if (filtered.length > 0) {
-                  next[uid] = filtered;
-                }
+                if (filtered.length > 0) next[uid] = filtered;
               }
               return next;
             });
@@ -430,23 +539,6 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
           }, 300);
         }
 
-        if (newAttackers.length > 0) {
-          setAttackingUids((prev) => {
-            const next = { ...prev };
-            newAttackers.forEach((id) => {
-              next[id] = true;
-            });
-            return next;
-          });
-          window.setTimeout(() => {
-            setAttackingUids((prev) => {
-              const next = { ...prev };
-              newAttackers.forEach((id) => delete next[id]);
-              return next;
-            });
-          }, 160);
-        }
-
         if (newFloats.length > 0) {
           setFloatingTexts((prev) => [...prev, ...newFloats]);
           const idsToClear = new Set(newFloats.map((f) => f.id));
@@ -470,13 +562,16 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
         const maxHp = tpl
           ? Math.round(tpl.stats.hp * STAR_MULTIPLIERS.hp[u.stars])
           : 500;
+        const gridPos = u.boardPos as GridPos;
         return {
           uid: u.uid,
           templateId: u.templateId,
           name: tpl?.name ?? u.templateId,
           side: 'player' as TeamSide,
           stars: u.stars,
-          pos: u.boardPos as GridPos,
+          gridPos,
+          pos: { x: gridPos.col + 0.5, y: gridPos.row + 0.5 } as Vec2,
+          facing: 'right' as const,
           maxHp,
           currentHp: maxHp,
           shield: 0,
@@ -502,7 +597,7 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
     if (phase !== 'prep') return;
 
     const unitOnCell = prepBoardUnits.find(
-      (u) => u.pos.col === pos.col && u.pos.row === pos.row
+      (u) => u.gridPos.col === pos.col && u.gridPos.row === pos.row
     );
 
     if (unitOnCell) {
@@ -534,18 +629,22 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
             side: u.side,
             stars: u.stars,
             pos: u.pos,
+            facing: u.facing,
             maxHp: u.maxHp,
             currentHp: u.currentHp,
             shield: u.shield,
             currentMana: u.currentMana,
             maxMana: u.maxMana,
             isStunned: u.stunnedUntilMs > currentTimeMs,
+            gridPos: undefined as GridPos | undefined,
             rawCombatUnit: u,
           }))
       : prepBoardUnits.map((u) => ({
           ...u,
           rawCombatUnit: undefined as CombatUnit | undefined,
         }));
+
+  const moveTransitionMs = speedMultiplier === 2 ? 55 : 105;
 
   return (
     <div className="arena-wrapper">
@@ -559,7 +658,7 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
       )}
 
       <div
-        className="arena-grid"
+        className={`arena-grid ${arenaShaking ? 'arena-grid--shake' : ''}`}
         style={{
           gridTemplateColumns: `repeat(${BOARD_COLS}, minmax(0, 1fr))`,
           gridTemplateRows: `repeat(${BOARD_ROWS}, minmax(0, 1fr))`,
@@ -568,7 +667,7 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
         {cells.map((cell) => {
           const isPlayerZone = cell.row >= 3;
           const occupied = prepBoardUnits.some(
-            (u) => u.pos.col === cell.col && u.pos.row === cell.row
+            (u) => u.gridPos.col === cell.col && u.gridPos.row === cell.row
           );
           const canDropHere =
             phase === 'prep' && isPlayerZone && selectedUnitUid !== null && !occupied;
@@ -594,8 +693,8 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
 
         {/* Effets visuels des sorts (ronds rouges AoE et croix vertes de soin) */}
         {spellEffects.map((vfx) => {
-          const centerX = ((vfx.col + 0.5) / BOARD_COLS) * 100;
-          const centerY = ((vfx.row + 0.5) / BOARD_ROWS) * 100;
+          const centerX = (vfx.x / BOARD_COLS) * 100;
+          const centerY = (vfx.y / BOARD_ROWS) * 100;
 
           if (vfx.type === 'aoe_circle') {
             const diameterPercent = ((vfx.radius * 2 + 1) / BOARD_COLS) * 100;
@@ -628,7 +727,25 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
           );
         })}
 
-        {/* Unites */}
+        {/* Explosions d'elimination */}
+        {deathBursts.map((burst) => (
+          <div
+            key={burst.id}
+            className={`arena-death-burst arena-death-burst--${burst.side}`}
+            style={{
+              left: `${(burst.x / BOARD_COLS) * 100}%`,
+              top: `${(burst.y / BOARD_ROWS) * 100}%`,
+            }}
+          >
+            <span className="burst-ring" />
+            <span className="burst-particle p1" />
+            <span className="burst-particle p2" />
+            <span className="burst-particle p3" />
+            <span className="burst-particle p4" />
+          </div>
+        ))}
+
+        {/* Unites en deplacement libre */}
         {renderedUnits.map((unit) => {
           const gifSrc = MEME_GIFS[unit.templateId];
           const hpPercent = Math.max(
@@ -647,10 +764,11 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
 
           const isSelected = phase === 'prep' && selectedUnitUid === unit.uid;
           const isHit = Boolean(hitFlashUids[unit.uid]);
-          const isAttacking = Boolean(attackingUids[unit.uid]);
+          const isMoving = phase === 'combat' && Boolean(movingUids[unit.uid]);
+          const lunge = meleeLunges[unit.uid];
 
-          const leftPercent = (unit.pos.col / BOARD_COLS) * 100;
-          const topPercent = (unit.pos.row / BOARD_ROWS) * 100;
+          const translateXPercent = (unit.pos.x - 0.5) * 100 + (lunge?.dx ?? 0);
+          const translateYPercent = (unit.pos.y - 0.5) * 100 + (lunge?.dy ?? 0);
 
           return (
             <div
@@ -658,8 +776,8 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
               onClick={() => {
                 if (phase === 'combat' && unit.rawCombatUnit) {
                   onInspectCombatUnit?.(unit.rawCombatUnit);
-                } else {
-                  handleCellClick(unit.pos);
+                } else if (unit.gridPos) {
+                  handleCellClick(unit.gridPos);
                 }
               }}
               className={[
@@ -668,7 +786,8 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
                 `arena-unit--stars-${unit.stars}`,
                 isSelected ? 'arena-unit--selected' : '',
                 isHit ? 'arena-unit--hit' : '',
-                isAttacking ? 'arena-unit--attacking' : '',
+                isMoving ? 'arena-unit--moving' : '',
+                lunge ? 'arena-unit--lunging' : '',
                 unit.isStunned ? 'arena-unit--stunned' : '',
               ]
                 .filter(Boolean)
@@ -676,7 +795,11 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
               style={{
                 width: `${100 / BOARD_COLS}%`,
                 height: `${100 / BOARD_ROWS}%`,
-                transform: `translate(${leftPercent * BOARD_COLS}%, ${topPercent * BOARD_ROWS}%)`,
+                transition:
+                  phase === 'combat'
+                    ? `transform ${lunge ? 110 : moveTransitionMs}ms linear`
+                    : 'transform 0.2s ease',
+                transform: `translate(${translateXPercent}%, ${translateYPercent}%)`,
               }}
             >
               <div className="arena-unit-stars">{'★'.repeat(unit.stars)}</div>
@@ -687,7 +810,6 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
                     className={`arena-bar-hp arena-bar-hp--${unit.side}`}
                     style={{ width: `${hpPercent}%` }}
                   />
-                  {/* Tics jaunes puis gris des degats subis */}
                   {trails.map((tr) => (
                     <div
                       key={tr.id}
@@ -713,7 +835,11 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
                 </div>
               </div>
 
-              <div className="arena-unit-frame">
+              <div
+                className={`arena-unit-frame ${
+                  unit.facing === 'left' ? 'arena-unit-frame--left' : ''
+                }`}
+              >
                 {gifSrc ? (
                   <img
                     src={gifSrc}
@@ -737,6 +863,24 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
           );
         })}
 
+        {/* Arcs de coupe + etincelles pour les attaques au corps a corps */}
+        {meleeSlashes.map((slash) => (
+          <div
+            key={slash.id}
+            className={`arena-melee-slash arena-melee-slash--${slash.side}`}
+            style={{
+              left: `${(slash.x / BOARD_COLS) * 100}%`,
+              top: `${(slash.y / BOARD_ROWS) * 100}%`,
+              transform: `translate(-50%, -50%) rotate(${slash.angleDeg}deg)`,
+            }}
+          >
+            <div className="slash-arc" />
+            <span className="slash-spark s1" />
+            <span className="slash-spark s2" />
+            <span className="slash-spark s3" />
+          </div>
+        ))}
+
         {/* Couche SVG pour les traits d'attaques a distance */}
         <svg
           className="arena-projectiles-layer"
@@ -744,10 +888,10 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
           preserveAspectRatio="none"
         >
           {projectiles.map((proj) => {
-            const x1 = (proj.fromCol + 0.5) * 100;
-            const y1 = (proj.fromRow + 0.5) * 100;
-            const x2 = (proj.toCol + 0.5) * 100;
-            const y2 = (proj.toRow + 0.5) * 100;
+            const x1 = proj.fromX * 100;
+            const y1 = proj.fromY * 100;
+            const x2 = proj.toX * 100;
+            const y2 = proj.toY * 100;
 
             return (
               <g key={proj.id} className={`projectile-beam projectile-beam--${proj.side}`}>
@@ -765,7 +909,7 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
                   y2={y2}
                   className="projectile-line-core"
                 />
-                <circle cx={x2} cy={y2} r="14" className="projectile-impact" />
+                <circle cx={x2} cy={y2} r="16" className="projectile-impact" />
               </g>
             );
           })}
@@ -777,8 +921,8 @@ export const ArenaGrid: React.FC<ArenaGridProps> = ({
             key={ft.id}
             className={`arena-float arena-float--${ft.variant}`}
             style={{
-              left: `${((ft.col + 0.5) / BOARD_COLS) * 100}%`,
-              top: `${((ft.row + 0.2) / BOARD_ROWS) * 100}%`,
+              left: `${(ft.x / BOARD_COLS) * 100}%`,
+              top: `${(ft.y / BOARD_ROWS) * 100}%`,
             }}
           >
             {ft.text}
