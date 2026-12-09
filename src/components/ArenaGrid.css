@@ -1,0 +1,323 @@
+.arena-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  user-select: none;
+}
+
+.arena-spell-banner {
+  padding: 6px 18px;
+  border-radius: 4px;
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #f8fafc;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+  animation: spellPop 0.25s ease-out;
+}
+
+.arena-spell-banner--player {
+  background: linear-gradient(90deg, rgba(14, 116, 144, 0.9), rgba(30, 58, 138, 0.95));
+  border: 1px solid #38bdf8;
+}
+
+.arena-spell-banner--enemy {
+  background: linear-gradient(90deg, rgba(153, 27, 27, 0.95), rgba(127, 29, 29, 0.9));
+  border: 1px solid #f87171;
+}
+
+.arena-grid {
+  position: relative;
+  display: grid;
+  width: 100%;
+  aspect-ratio: 7 / 5.6;
+  background:
+    radial-gradient(circle at 50% 58%, rgba(20, 62, 82, 0.55) 0%, rgba(10, 18, 28, 0.96) 78%),
+    #09111a;
+  border: 1px solid #2b4459;
+  box-shadow:
+    0 0 0 1px rgba(200, 170, 110, 0.22),
+    0 20px 45px rgba(0, 0, 0, 0.75),
+    inset 0 0 40px rgba(14, 116, 144, 0.18);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+/* Ligne de separation centrale entre camp ennemi et camp joueur */
+.arena-grid::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(56, 189, 248, 0.55) 25%,
+    rgba(200, 170, 110, 0.75) 50%,
+    rgba(56, 189, 248, 0.55) 75%,
+    transparent 100%
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+.arena-cell {
+  position: relative;
+  border: 1px solid rgba(56, 189, 248, 0.11);
+  transition: background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.arena-cell--enemy {
+  background: rgba(15, 23, 42, 0.35);
+}
+
+.arena-cell--player {
+  background: linear-gradient(180deg, rgba(14, 116, 144, 0.08), rgba(14, 116, 144, 0.16));
+  cursor: pointer;
+}
+
+.arena-cell--player:hover {
+  background: rgba(56, 189, 248, 0.14);
+}
+
+/* Viseur tactique quand une unite est selectionnee */
+.arena-cell--droppable {
+  background: rgba(14, 116, 144, 0.22);
+}
+
+.arena-cell--droppable::before {
+  content: '+';
+  position: absolute;
+  inset: 14%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(103, 232, 249, 0.45);
+  border-radius: 6px;
+  color: rgba(103, 232, 249, 0.75);
+  font-size: 1.25rem;
+  font-weight: 300;
+  background: rgba(8, 51, 68, 0.35);
+}
+
+.arena-cell--droppable:hover::before {
+  border-color: #fde047;
+  color: #fde047;
+  background: rgba(202, 138, 4, 0.18);
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.35);
+}
+
+/* Unites sur le plateau */
+.arena-unit {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  box-sizing: border-box;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 3;
+  cursor: pointer;
+}
+
+.arena-unit--selected .arena-unit-frame {
+  outline: 2px solid #fde047;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.85);
+  transform: translateY(-3px) scale(1.04);
+}
+
+.arena-unit--hit .arena-unit-frame {
+  filter: brightness(2.2) saturate(1.8);
+  animation: unitShake 0.18s linear;
+}
+
+.arena-unit--attacking .arena-unit-frame {
+  transform: scale(1.16);
+}
+
+.arena-unit--stunned .arena-unit-frame {
+  filter: grayscale(0.85) contrast(1.2);
+}
+
+.arena-unit-stars {
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 2px;
+  line-height: 1;
+  margin-bottom: 2px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  color: #cbd5e1;
+}
+
+.arena-unit--stars-2 .arena-unit-stars {
+  color: #67e8f9;
+}
+
+.arena-unit--stars-3 .arena-unit-stars {
+  color: #fde047;
+}
+
+.arena-unit-bars {
+  width: 78%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 3px;
+}
+
+.arena-bar-track {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  background: #090d14;
+  border: 1px solid rgba(15, 23, 42, 0.9);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.arena-bar-track--mana {
+  height: 4px;
+}
+
+.arena-bar-hp {
+  height: 100%;
+  transition: width 0.12s linear;
+}
+
+.arena-bar-hp--player {
+  background: linear-gradient(90deg, #16a34a, #4ade80);
+}
+
+.arena-bar-hp--enemy {
+  background: linear-gradient(90deg, #dc2626, #f87171);
+}
+
+.arena-bar-shield {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+  background: rgba(241, 245, 249, 0.9);
+}
+
+.arena-bar-mana {
+  height: 100%;
+  background: linear-gradient(90deg, #0284c7, #38bdf8);
+  transition: width 0.12s linear;
+}
+
+.arena-unit-frame {
+  position: relative;
+  width: 66%;
+  aspect-ratio: 1 / 1;
+  border-radius: 6px;
+  overflow: hidden;
+  background: linear-gradient(145deg, #172334, #0d1520);
+  border: 2px solid #475569;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.14s ease, filter 0.12s ease, box-shadow 0.14s ease;
+}
+
+.arena-unit--player .arena-unit-frame {
+  border-color: #38bdf8;
+}
+
+.arena-unit--enemy .arena-unit-frame {
+  border-color: #f87171;
+}
+
+.arena-unit--stars-2 .arena-unit-frame {
+  border-color: #22d3ee;
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.45);
+}
+
+.arena-unit--stars-3 .arena-unit-frame {
+  border-color: #facc15;
+  box-shadow: 0 0 16px rgba(250, 204, 21, 0.7);
+}
+
+.arena-unit-gif {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.arena-unit-fallback {
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #bae6fd;
+  text-align: center;
+}
+
+.arena-unit-label {
+  margin-top: 2px;
+  padding: 1px 6px;
+  background: rgba(9, 14, 22, 0.88);
+  border: 1px solid rgba(71, 85, 105, 0.65);
+  border-radius: 3px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #f1f5f9;
+  white-space: nowrap;
+  max-width: 92%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.arena-unit-stun-tag {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  background: #f59e0b;
+  color: #090d14;
+  font-size: 0.58rem;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+.arena-float {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 0.85rem;
+  font-weight: 900;
+  pointer-events: none;
+  z-index: 10;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.95);
+  animation: floatUp 0.85s ease-out forwards;
+}
+
+.arena-float--damage { color: #f87171; }
+.arena-float--spell { color: #e879f9; font-size: 0.98rem; }
+.arena-float--heal { color: #4ade80; }
+.arena-float--shield { color: #f8fafc; }
+.arena-float--stun { color: #fbbf24; }
+
+@keyframes floatUp {
+  0% { opacity: 1; transform: translate(-50%, -40%) scale(0.9); }
+  100% { opacity: 0; transform: translate(-50%, -170%) scale(1.1); }
+}
+
+@keyframes unitShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+@keyframes spellPop {
+  0% { transform: scale(0.85); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
